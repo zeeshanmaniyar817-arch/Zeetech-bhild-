@@ -1,0 +1,185 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated customer or admin profile stored at /users/{userId}.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID (immutable owner)" },
+        "displayName": { "type": "string", "description": "Full display name (1..80 chars)" },
+        "email": { "type": "string", "description": "Verified account email (PII)" },
+        "phone": { "type": "string", "description": "Optional phone/WhatsApp number" },
+        "company": { "type": "string", "description": "Optional business or college name" },
+        "photoUrl": { "type": "string", "description": "Optional avatar URL" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Public digital product catalog listing (no paid download links).",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Product name (2..120 chars)" },
+        "category": { "type": "string", "enum": ["MOBILE_APP", "WEBSITE", "GAME"] },
+        "subcategory": { "type": "string", "description": "Subcategory label" },
+        "description": { "type": "string", "description": "Detailed product description" },
+        "features": { "type": "array", "description": "Up to 20 feature bullet strings" },
+        "priceInr": { "type": "integer", "description": "Price in INR (0 when pricingType is CUSTOM)" },
+        "pricingType": { "type": "string", "enum": ["FIXED", "STARTING_AT", "CUSTOM"] },
+        "status": { "type": "string", "enum": ["AVAILABLE", "SOLD", "DRAFT"] },
+        "imageUrl": { "type": "string", "description": "Cover image HTTPS URL" },
+        "screenshotUrls": { "type": "array", "description": "Up to 10 screenshot HTTPS URLs" },
+        "demoVideoUrl": { "type": "string", "description": "Demo video HTTPS URL" },
+        "liveDemoUrl": { "type": "string", "description": "Live demo website or app link" },
+        "version": { "type": "string", "description": "Version tag e.g. v1.0.0" },
+        "platformTech": { "type": "string", "description": "Tech stack summary" },
+        "createdBy": { "type": "string", "description": "Admin UID who created the listing" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["title", "category", "subcategory", "description", "features", "priceInr", "pricingType", "status", "screenshotUrls", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ProductDeliverable": {
+      "title": "ProductDeliverable",
+      "description": "Admin-only protected vault containing paid APK/ZIP download links and delivery notes.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "description": "Matching product document ID" },
+        "downloadUrl": { "type": "string", "description": "Protected HTTPS download link" },
+        "fileName": { "type": "string", "description": "APK or ZIP filename" },
+        "fileSizeLabel": { "type": "string", "description": "Human readable size label" },
+        "deliveryInstructions": { "type": "string", "description": "Setup and installation guide" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["productId", "downloadUrl", "fileName", "fileSizeLabel", "deliveryInstructions", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer order, UPI payment reference, verification state, and protected delivery details.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Buyer Firebase Auth UID" },
+        "customerName": { "type": "string", "description": "Buyer display name" },
+        "customerEmail": { "type": "string", "description": "Buyer email (PII)" },
+        "productId": { "type": "string", "description": "Purchased product document ID" },
+        "productTitle": { "type": "string", "description": "Snapshot of product title" },
+        "productCategory": { "type": "string", "enum": ["MOBILE_APP", "WEBSITE", "GAME"] },
+        "amountInr": { "type": "integer", "description": "Verified order amount in INR" },
+        "paymentMethod": { "type": "string", "enum": ["UPI", "CARD_LINK", "BANK_TRANSFER"] },
+        "transactionRef": { "type": "string", "description": "UPI UTR or payment reference ID" },
+        "paymentStatus": { "type": "string", "enum": ["PENDING_VERIFICATION", "SUBMITTED", "VERIFIED", "REJECTED", "REFUNDED"] },
+        "orderStatus": { "type": "string", "enum": ["AWAITING_PAYMENT", "UNDER_REVIEW", "CONFIRMED", "DELIVERED", "REFUNDED", "CANCELLED"] },
+        "deliveryUrl": { "type": "string", "description": "Admin-assigned direct download URL after verification" },
+        "deliveryFileName": { "type": "string", "description": "Admin-assigned file label" },
+        "deliveryNotes": { "type": "string", "description": "Admin-assigned setup/delivery instructions" },
+        "receiptNumber": { "type": "string", "description": "Order receipt identifier" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "customerName", "customerEmail", "productId", "productTitle", "productCategory", "amountInr", "paymentMethod", "transactionRef", "paymentStatus", "orderStatus", "deliveryUrl", "deliveryFileName", "deliveryNotes", "receiptNumber", "createdAt", "updatedAt"]
+    },
+    "CustomRequest": {
+      "title": "CustomRequest",
+      "description": "Custom app, website, game, or modification request with admin quotation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Customer UID" },
+        "customerName": { "type": "string" },
+        "customerEmail": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "category": { "type": "string", "enum": ["MOBILE_APP", "WEBSITE", "GAME", "MODIFICATION"] },
+        "projectTitle": { "type": "string" },
+        "requirements": { "type": "string" },
+        "budgetInr": { "type": "integer" },
+        "timelineDays": { "type": "integer" },
+        "status": { "type": "string", "enum": ["OPEN", "QUOTED", "ACCEPTED", "IN_PROGRESS", "COMPLETED", "DECLINED"] },
+        "quotedPriceInr": { "type": "integer" },
+        "adminNotes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "customerName", "customerEmail", "customerPhone", "category", "projectTitle", "requirements", "budgetInr", "timelineDays", "status", "quotedPriceInr", "adminNotes", "createdAt", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Customer support and refund request ticket.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerEmail": { "type": "string" },
+        "orderId": { "type": "string" },
+        "ticketType": { "type": "string", "enum": ["SUPPORT", "REFUND", "DELIVERY_ISSUE", "BILLING"] },
+        "subject": { "type": "string" },
+        "message": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"] },
+        "adminReply": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "customerName", "customerEmail", "orderId", "ticketType", "subject", "message", "status", "adminReply", "createdAt", "updatedAt"]
+    },
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Storewide merchant UPI & contact settings configured by admin.",
+      "type": "object",
+      "properties": {
+        "businessName": { "type": "string" },
+        "upiId": { "type": "string" },
+        "upiPayeeName": { "type": "string" },
+        "supportEmail": { "type": "string" },
+        "supportPhone": { "type": "string" },
+        "whatsappNumber": { "type": "string" },
+        "websiteUrl": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessName", "upiId", "upiPayeeName", "supportEmail", "supportPhone", "whatsappNumber", "websiteUrl", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Database-backed admin UID allowlist document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "grantedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles isolated to owner or admin."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Marketplace listings readable by signed-in users, writable by admin only."
+    },
+    "/productDeliverables/{productId}": {
+      "schema": { "$ref": "#/entities/ProductDeliverable" },
+      "description": "Admin-only protected APK/ZIP download vault."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer orders with UPI verification and protected admin delivery fields."
+    },
+    "/customRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/CustomRequest" },
+      "description": "Custom development requests and admin quotations."
+    },
+    "/supportTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Customer support and refund requests."
+    },
+    "/storeSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreSettings" },
+      "description": "Storewide merchant payment and support settings."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin role allowlist records."
+    }
+  }
+}

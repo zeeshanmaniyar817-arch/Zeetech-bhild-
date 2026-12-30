@@ -1,0 +1,6 @@
+{
+  "name": "Zeeshan Digital Hub",
+  "description": "Digital products marketplace for ready-made and custom Android apps, websites, and games with order tracking, UPI payment verification, and admin management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,355 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'zeeshanmaniyar9270@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalBoundedString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isSafeHttpOrEmpty(val, maxLen) {
+      return val is string && val.size() <= maxLen && (val == '' || val.matches('^https://.*'));
+    }
+
+    function isValidTimestamp(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidUserProfile(data, userId) {
+      return data.userId == userId &&
+        isBoundedString(data.displayName, 1, 80) &&
+        isBoundedString(data.email, 3, 120) &&
+        isOptionalBoundedString(data, 'phone', 20) &&
+        isOptionalBoundedString(data, 'company', 100) &&
+        isOptionalBoundedString(data, 'photoUrl', 600) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidProduct(data) {
+      return isBoundedString(data.title, 2, 120) &&
+        data.category in ['MOBILE_APP', 'WEBSITE', 'GAME'] &&
+        isBoundedString(data.subcategory, 1, 60) &&
+        isBoundedString(data.description, 10, 4000) &&
+        data.features is list && data.features.size() <= 20 &&
+        (data.features.size() == 0 || (data.features[0] is string && data.features[0].size() <= 160)) &&
+        data.priceInr is int && data.priceInr >= 0 && data.priceInr <= 10000000 &&
+        data.pricingType in ['FIXED', 'STARTING_AT', 'CUSTOM'] &&
+        data.status in ['AVAILABLE', 'SOLD', 'DRAFT'] &&
+        (!('imageUrl' in data) || isSafeHttpOrEmpty(data.imageUrl, 600)) &&
+        data.screenshotUrls is list && data.screenshotUrls.size() <= 10 &&
+        (data.screenshotUrls.size() == 0 || isSafeHttpOrEmpty(data.screenshotUrls[0], 600)) &&
+        (!('demoVideoUrl' in data) || isSafeHttpOrEmpty(data.demoVideoUrl, 600)) &&
+        (!('liveDemoUrl' in data) || isSafeHttpOrEmpty(data.liveDemoUrl, 600)) &&
+        isOptionalBoundedString(data, 'version', 40) &&
+        isOptionalBoundedString(data, 'platformTech', 120) &&
+        isBoundedString(data.createdBy, 1, 128) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDeliverable(data, productId) {
+      return data.productId == productId &&
+        isSafeHttpOrEmpty(data.downloadUrl, 1000) &&
+        isBoundedString(data.fileName, 0, 200) &&
+        isBoundedString(data.fileSizeLabel, 0, 40) &&
+        isBoundedString(data.deliveryInstructions, 0, 2000) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOrder(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+        isBoundedString(data.customerName, 1, 80) &&
+        isBoundedString(data.customerEmail, 0, 120) &&
+        isValidId(data.productId) &&
+        isBoundedString(data.productTitle, 1, 120) &&
+        data.productCategory in ['MOBILE_APP', 'WEBSITE', 'GAME'] &&
+        data.amountInr is int && data.amountInr >= 0 && data.amountInr <= 10000000 &&
+        data.paymentMethod in ['UPI', 'CARD_LINK', 'BANK_TRANSFER'] &&
+        isBoundedString(data.transactionRef, 0, 100) &&
+        data.paymentStatus in ['PENDING_VERIFICATION', 'SUBMITTED', 'VERIFIED', 'REJECTED', 'REFUNDED'] &&
+        data.orderStatus in ['AWAITING_PAYMENT', 'UNDER_REVIEW', 'CONFIRMED', 'DELIVERED', 'REFUNDED', 'CANCELLED'] &&
+        isSafeHttpOrEmpty(data.deliveryUrl, 1000) &&
+        isBoundedString(data.deliveryFileName, 0, 200) &&
+        isBoundedString(data.deliveryNotes, 0, 2000) &&
+        isBoundedString(data.receiptNumber, 1, 60) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCustomRequest(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+        isBoundedString(data.customerName, 1, 80) &&
+        isBoundedString(data.customerEmail, 0, 120) &&
+        isBoundedString(data.customerPhone, 0, 20) &&
+        data.category in ['MOBILE_APP', 'WEBSITE', 'GAME', 'MODIFICATION'] &&
+        isBoundedString(data.projectTitle, 3, 120) &&
+        isBoundedString(data.requirements, 10, 4000) &&
+        data.budgetInr is int && data.budgetInr >= 0 && data.budgetInr <= 100000000 &&
+        data.timelineDays is int && data.timelineDays >= 0 && data.timelineDays <= 365 &&
+        data.status in ['OPEN', 'QUOTED', 'ACCEPTED', 'IN_PROGRESS', 'COMPLETED', 'DECLINED'] &&
+        data.quotedPriceInr is int && data.quotedPriceInr >= 0 && data.quotedPriceInr <= 100000000 &&
+        isBoundedString(data.adminNotes, 0, 2000) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSupportTicket(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+        isBoundedString(data.customerName, 1, 80) &&
+        isBoundedString(data.customerEmail, 0, 120) &&
+        isBoundedString(data.orderId, 0, 128) &&
+        data.ticketType in ['SUPPORT', 'REFUND', 'DELIVERY_ISSUE', 'BILLING'] &&
+        isBoundedString(data.subject, 3, 120) &&
+        isBoundedString(data.message, 5, 3000) &&
+        data.status in ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'] &&
+        isBoundedString(data.adminReply, 0, 3000) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStoreSettings(data) {
+      return isBoundedString(data.businessName, 2, 100) &&
+        isBoundedString(data.upiId, 0, 100) &&
+        isBoundedString(data.upiPayeeName, 0, 100) &&
+        isBoundedString(data.supportEmail, 0, 120) &&
+        isBoundedString(data.supportPhone, 0, 30) &&
+        isBoundedString(data.whatsappNumber, 0, 30) &&
+        isSafeHttpOrEmpty(data.websiteUrl, 300) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // --- 1. USERS (PII isolated to owner or admin) ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        incoming().keys().hasAll(['userId', 'displayName', 'email', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'phone', 'company', 'photoUrl', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming(), userId);
+
+      allow update: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'company', 'photoUrl', 'updatedAt']);
+
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // --- 2. PRODUCTS (Public catalog for signed-in users, admin managed) ---
+    match /products/{productId} {
+      allow get: if isSignedIn() && isValidId(productId);
+      allow list: if isSignedIn();
+
+      allow create: if isAdmin() &&
+        isValidId(productId) &&
+        incoming().keys().hasAll(['title', 'category', 'subcategory', 'description', 'features', 'priceInr', 'pricingType', 'status', 'screenshotUrls', 'createdBy', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['title', 'category', 'subcategory', 'description', 'features', 'priceInr', 'pricingType', 'status', 'imageUrl', 'screenshotUrls', 'demoVideoUrl', 'liveDemoUrl', 'version', 'platformTech', 'createdBy', 'createdAt', 'updatedAt']) &&
+        incoming().createdBy == request.auth.uid &&
+        isValidProduct(incoming());
+
+      allow update: if isAdmin() &&
+        isValidId(productId) &&
+        isValidProduct(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'subcategory', 'description', 'features', 'priceInr', 'pricingType', 'status', 'imageUrl', 'screenshotUrls', 'demoVideoUrl', 'liveDemoUrl', 'version', 'platformTech', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    // --- 3. PROTECTED DELIVERABLES VAULT (Admin only!) ---
+    match /productDeliverables/{productId} {
+      allow get: if isAdmin() && isValidId(productId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+        isValidId(productId) &&
+        incoming().keys().hasAll(['productId', 'downloadUrl', 'fileName', 'fileSizeLabel', 'deliveryInstructions', 'updatedAt']) &&
+        incoming().keys().hasOnly(['productId', 'downloadUrl', 'fileName', 'fileSizeLabel', 'deliveryInstructions', 'updatedAt']) &&
+        isValidDeliverable(incoming(), productId);
+
+      allow update: if isAdmin() &&
+        isValidId(productId) &&
+        isValidDeliverable(incoming(), productId) &&
+        incoming().productId == existing().productId &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['downloadUrl', 'fileName', 'fileSizeLabel', 'deliveryInstructions', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    // --- 4. ORDERS (Protected payment verification & delivery) ---
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().keys().hasAll(['userId', 'customerName', 'customerEmail', 'productId', 'productTitle', 'productCategory', 'amountInr', 'paymentMethod', 'transactionRef', 'paymentStatus', 'orderStatus', 'deliveryUrl', 'deliveryFileName', 'deliveryNotes', 'receiptNumber', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'customerName', 'customerEmail', 'productId', 'productTitle', 'productCategory', 'amountInr', 'paymentMethod', 'transactionRef', 'paymentStatus', 'orderStatus', 'deliveryUrl', 'deliveryFileName', 'deliveryNotes', 'receiptNumber', 'createdAt', 'updatedAt']) &&
+        incoming().userId == request.auth.uid &&
+        incoming().paymentStatus in ['PENDING_VERIFICATION', 'SUBMITTED'] &&
+        incoming().orderStatus in ['AWAITING_PAYMENT', 'UNDER_REVIEW'] &&
+        incoming().deliveryUrl == '' &&
+        incoming().deliveryFileName == '' &&
+        incoming().deliveryNotes == '' &&
+        exists(/databases/$(database)/documents/products/$(incoming().productId)) &&
+        get(/databases/$(database)/documents/products/$(incoming().productId)).data.status == 'AVAILABLE' &&
+        (
+          get(/databases/$(database)/documents/products/$(incoming().productId)).data.pricingType == 'CUSTOM' ||
+          incoming().amountInr == get(/databases/$(database)/documents/products/$(incoming().productId)).data.priceInr
+        );
+
+      allow update: if isSignedIn() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().productId == existing().productId &&
+        incoming().receiptNumber == existing().receiptNumber &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'orderStatus', 'deliveryUrl', 'deliveryFileName', 'deliveryNotes', 'amountInr', 'updatedAt'])) ||
+          (existing().userId == request.auth.uid &&
+           existing().orderStatus in ['AWAITING_PAYMENT', 'UNDER_REVIEW'] &&
+           incoming().paymentStatus == 'SUBMITTED' &&
+           incoming().orderStatus == 'UNDER_REVIEW' &&
+           incoming().transactionRef.size() >= 6 &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['paymentMethod', 'transactionRef', 'paymentStatus', 'orderStatus', 'updatedAt']))
+        );
+
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // --- 5. CUSTOM ORDER REQUESTS ---
+    match /customRequests/{requestId} {
+      allow get: if isValidId(requestId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+        isValidId(requestId) &&
+        isValidCustomRequest(incoming()) &&
+        incoming().keys().hasAll(['userId', 'customerName', 'customerEmail', 'customerPhone', 'category', 'projectTitle', 'requirements', 'budgetInr', 'timelineDays', 'status', 'quotedPriceInr', 'adminNotes', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'customerName', 'customerEmail', 'customerPhone', 'category', 'projectTitle', 'requirements', 'budgetInr', 'timelineDays', 'status', 'quotedPriceInr', 'adminNotes', 'createdAt', 'updatedAt']) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'OPEN' &&
+        incoming().quotedPriceInr == 0 &&
+        incoming().adminNotes == '';
+
+      allow update: if isSignedIn() &&
+        isValidId(requestId) &&
+        isValidCustomRequest(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'quotedPriceInr', 'adminNotes', 'updatedAt'])) ||
+          (existing().userId == request.auth.uid &&
+           existing().status == 'QUOTED' &&
+           incoming().status in ['ACCEPTED', 'DECLINED'] &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(requestId) && (
+        isAdmin() ||
+        (isSignedIn() && existing().userId == request.auth.uid && existing().status == 'OPEN')
+      );
+    }
+
+    // --- 6. SUPPORT & REFUND TICKETS ---
+    match /supportTickets/{ticketId} {
+      allow get: if isValidId(ticketId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+        isValidId(ticketId) &&
+        isValidSupportTicket(incoming()) &&
+        incoming().keys().hasAll(['userId', 'customerName', 'customerEmail', 'orderId', 'ticketType', 'subject', 'message', 'status', 'adminReply', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'customerName', 'customerEmail', 'orderId', 'ticketType', 'subject', 'message', 'status', 'adminReply', 'createdAt', 'updatedAt']) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'OPEN' &&
+        incoming().adminReply == '';
+
+      allow update: if isSignedIn() &&
+        isValidId(ticketId) &&
+        isValidSupportTicket(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'updatedAt'])) ||
+          (existing().userId == request.auth.uid &&
+           existing().status != 'CLOSED' &&
+           incoming().status == 'CLOSED' &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+
+      allow delete: if isAdmin() && isValidId(ticketId);
+    }
+
+    // --- 7. STORE SETTINGS ---
+    match /storeSettings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+        isValidId(settingId) &&
+        incoming().keys().hasAll(['businessName', 'upiId', 'upiPayeeName', 'supportEmail', 'supportPhone', 'whatsappNumber', 'websiteUrl', 'updatedAt']) &&
+        incoming().keys().hasOnly(['businessName', 'upiId', 'upiPayeeName', 'supportEmail', 'supportPhone', 'whatsappNumber', 'websiteUrl', 'updatedAt']) &&
+        isValidStoreSettings(incoming());
+
+      allow update: if isAdmin() &&
+        isValidId(settingId) &&
+        isValidStoreSettings(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['businessName', 'upiId', 'upiPayeeName', 'supportEmail', 'supportPhone', 'whatsappNumber', 'websiteUrl', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+
+    // --- 8. ADMIN ALLOWLIST ---
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin() && isValidId(uid);
+    }
+  }
+}
